@@ -546,8 +546,9 @@ template<class T>
 void simpleArray<T>::setShape(std::vector<int> shape,const std::vector<int64_t>& rowsplits) {
     if(rowsplits.size()){
         *this = simpleArray<T>(shape,rowsplits);
+        return;
     }
-    int size = sizeFromShape(shape);
+    size_t size = sizeFromShape(shape);
     if (size != size_) {
         *this = simpleArray<T>(shape);
     } else if (size == size_) {
@@ -709,12 +710,12 @@ template<class T>
 size_t simpleArray<T>::validSlices(std::vector<size_t> splits)const{
     size_t out=0;
     if(!isRagged()){
-        while(splits.at(out) <= shape_.at(0) && out< splits.size())
+        while(out < splits.size() && splits.at(out) <= shape_.at(0))
             out++;
         return out;
     }
     else{
-        while(splits.at(out) < rowsplits_.size() && out < splits.size())
+        while(out < splits.size() && splits.at(out) < rowsplits_.size())
             out++;
         return out;
     }
