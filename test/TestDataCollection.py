@@ -226,5 +226,14 @@ class TrainData_inrange(TrainData):
         self.assertEqual(samples, ['b.djctd', 'c.djctd'])
         shutil.rmtree(work, ignore_errors=True)
 
+    def test_conversionExitCode(self):
+        work = tempfile.mkdtemp()
+        env = dict(os.environ)
+        env.pop('PYTHONPATH', None)
+        r = subprocess.run([sys.executable, '-c', 'import djcdata.conversion'], cwd=work, env=env, capture_output=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(b'datastructure modules not found' in r.stdout)
+        shutil.rmtree(work, ignore_errors=True)
+
 if __name__ == '__main__':
     unittest.main()
