@@ -52,7 +52,10 @@ class TrainData(trainData):
     
     def readIn(self,fileprefix,shapesOnly=False):
         print('TrainData:readIn deprecated, use readFromFile')
-        self.readFromFile(fileprefix,shapesOnly)
+        if shapesOnly:
+            self.readMetaDataFromFile(fileprefix)
+        else:
+            self.readFromFile(fileprefix)
     
     
     def _convertToCppType(self,a,helptext):

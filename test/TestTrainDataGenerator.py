@@ -100,6 +100,14 @@ class TrainData_test(TrainData):
     
 
 
+class TrainData_marker(TrainData):
+    def __init__(self):
+        super(TrainData_marker,self).__init__()
+
+    def marker(self):
+        return 42
+
+
 class TestTrainDataGenerator(unittest.TestCase):
         
     def test_fullGenerator(self):
@@ -262,6 +270,29 @@ class TestTrainDataGenerator(unittest.TestCase):
             self.assertEqual(gen.getNBatches(), 4)
             self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3,4],[5,6,7,8],[9]])
             shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_invokeGeneratorFromDataCollection(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,17))])
+        from djcdata.dataPipeline import invokeGeneratorFromDataCollection
+        gen = invokeGeneratorFromDataCollection(dcpath, 4)
+        self.assertEqual(gen.getNTotal(), 12)
+        self.assertEqual(gen.getBatchSize(), 4)
+        self.assertEqual(gen.getNBatches(), 3)
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_feedTrainDataCast(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,17))])
+        dc.dataclass = TrainData_marker
+        dc.setBatchSize(4)
+        gen = dc.invokeGenerator()
+        gen.prepareNextEpoch()
+        tds = list(gen.feedTrainData())
+        self.assertEqual(len(tds), 3)
+        for td in tds:
+            self.assertTrue(isinstance(td, TrainData_marker))
+            self.assertEqual(td.marker(), 42)
+        self.assertEqual(sum(td.nElements() for td in tds), 12)
+        shutil.rmtree(outdir, ignore_errors=True)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 #include "../interface/trainData.h"
 #include <stdexcept>
+#include <utility>
 
 
 namespace py=pybind11;
@@ -220,6 +221,16 @@ void trainData::append(const trainData& td) {
         truth_arrays_.at(i).append(td.truth_arrays_.at(i));
     for(size_t i=0;i<weight_arrays_.size();i++)
         weight_arrays_.at(i).append(td.weight_arrays_.at(i));
+    updateShapes();
+}
+
+void trainData::takeFrom(trainData& rhs){
+    if(this == &rhs)
+        return;
+    feature_arrays_ = std::move(rhs.feature_arrays_);
+    truth_arrays_ = std::move(rhs.truth_arrays_);
+    weight_arrays_ = std::move(rhs.weight_arrays_);
+    rhs.clear();
     updateShapes();
 }
 

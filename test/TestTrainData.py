@@ -227,3 +227,17 @@ class TestTrainData(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             flat_td([0]).addToFile(missing)
         shutil.rmtree(d, ignore_errors=True)
+
+    def test_readIn(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'f.djctd')
+        td = flat_td([0,1,2])
+        td.writeToFile(path)
+        a = TrainData()
+        a.readIn(path)
+        self.assertTrue(a == td)
+        b = TrainData()
+        b.readIn(path, True)
+        self.assertEqual(b.nElements(), 3)
+        self.assertEqual(b.getNumpyFeatureShapes(), [[2]])
+        shutil.rmtree(d, ignore_errors=True)

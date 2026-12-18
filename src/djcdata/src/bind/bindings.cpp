@@ -119,6 +119,7 @@ void makeTD(M & m, std::string name){
 
         .def("truncate", &trainData::truncate)
         .def("append", &trainData::append)
+        .def("takeFrom", &trainData::takeFrom)
         .def("split", &trainData::split)
         .def("nElements", &trainData::nElements)
         .def("readMetaDataFromFile", &trainData::readMetaDataFromFile)

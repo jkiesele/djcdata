@@ -173,6 +173,11 @@ public:
     void append(const trainData& );
 
     /*
+     * takes over all arrays of rhs without copying. rhs is empty afterwards
+     */
+    void takeFrom(trainData& rhs);
+
+    /*
      * split along first axis
      * Returns the second part, leaves the first.
      */
