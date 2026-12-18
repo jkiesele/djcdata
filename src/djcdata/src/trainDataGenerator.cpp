@@ -16,6 +16,7 @@ trainDataGenerator::~trainDataGenerator(){
 
 
 void trainDataGenerator::shuffleFileList(){
+    joinReadThread(false); //the reader uses the index lists that are reshuffled below
     std::random_device rd;
     std::mt19937 g(rd());
     g.seed(randomcount_);

@@ -53,9 +53,8 @@ class DJCDataLoader:
         for key in kwargs:
             raise NotImplementedError(f"Argument '{key}' is not supported by DJCDataLoader.")
 
-        # Prepare the generator for the first epoch
-        self.generator.prepareNextEpoch()
-        self.iterator = iter(self.generator.feedNumpyData())
+        # The first epoch is prepared when iteration starts, see __iter__
+        self.iterator = None
 
     def __iter__(self):
         # Reinitialize the iterator for a new epoch
@@ -68,6 +67,8 @@ class DJCDataLoader:
         return self
 
     def __next__(self):
+        if self.iterator is None:
+            iter(self)
         data = next(self.iterator)
         # Convert numpy arrays to torch tensors and move to device
         return self._convert_to_tensors(data)
@@ -119,8 +120,7 @@ class DJCDataLoader:
         batchsize = self.generator.getBatchSize()
         self.generator = self.data_collection.invokeGenerator(dict_output=self.generator.dict_output)
         self.generator.setBatchSize(batchsize)
-        self.generator.prepareNextEpoch()
-        self.iterator = iter(self.generator.feedNumpyData())
+        self.iterator = None
 
         # Create a new DJCDataLoader for the validation data
         val_loader = DJCDataLoader.__new__(DJCDataLoader)
@@ -130,9 +130,7 @@ class DJCDataLoader:
         val_loader.shuffle = False  # Typically, validation data is not shuffled
         val_loader.device = self.device
 
-        # Prepare the generator for the first epoch
-        val_loader.generator.prepareNextEpoch()
-        val_loader.iterator = iter(val_loader.generator.feedNumpyData())
+        val_loader.iterator = None
 
         return val_loader
 
