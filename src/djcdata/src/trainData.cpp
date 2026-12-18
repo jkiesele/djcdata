@@ -374,7 +374,7 @@ void trainData::priv_readFromFile(std::string filename, bool memcp){
         buf = new char[fsize];
         int ret = fread(buf, 1, fsize, diskfile);
         if(!ret){
-            delete buf;
+            delete[] buf;
             throw std::runtime_error("trainData<T>::readFromFile: could not read file in memcp mode");
         }
         fclose(diskfile);
@@ -394,7 +394,7 @@ void trainData::priv_readFromFile(std::string filename, bool memcp){
 
     fclose(ifile);
     if(buf){
-        delete buf;
+        delete[] buf;
     }
 }
 

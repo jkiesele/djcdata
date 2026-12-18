@@ -260,7 +260,7 @@ public:
      */
     void assignData(T *d){
         if(data_ && !assigned_)
-            delete data_;
+            delete[] data_;
         data_=d;
         assigned_=true;
     }
@@ -458,7 +458,7 @@ simpleArray<T>::simpleArray(simpleArray<T> && a) :
     if (&a == this){
         return;}
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = a.data_;
@@ -479,7 +479,7 @@ simpleArray<T>& simpleArray<T>::operator=(simpleArray<T> && a) {
     if (&a == this)
         return *this;
     if (data_ && !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = a.data_;
@@ -522,7 +522,7 @@ bool simpleArray<T>::operator==(const simpleArray<T>& rhs)const{
 template<class T>
 void simpleArray<T>::clear() {
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     data_ = 0;
     shape_.clear();
     rowsplits_.clear();
@@ -620,7 +620,7 @@ simpleArray<T> simpleArray<T>::split(size_t splitindex) {
     memcpy(odata, data_, splitpoint * sizeof(T));
     memcpy(rdata, data_ + splitpoint, remaining * sizeof(T));
     if(!assigned_)
-        delete data_;
+        delete[] data_;
     out.data_ = odata;
     data_ = rdata;
     ///insert rowsplit logic below
@@ -814,7 +814,7 @@ void simpleArray<T>::append(const simpleArray<T>& a) {
     memcpy(ndata, data_, size_ * sizeof(T));
     memcpy(ndata + size_, a.data_, a.size_ * sizeof(T));
     if(!assigned_)
-        delete data_;
+        delete[] data_;
     data_ = ndata;
     size_ = size_ + a.size_;
     ///insert rowsplit logic below
@@ -979,7 +979,7 @@ void simpleArray<T>::copyFrom(const simpleArray<T>& a) {
         return;
     }
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = new T[a.size_];
