@@ -29,8 +29,9 @@ void trainDataFileStreamer::writeBuffer(bool sync){//sync has no effect yet
             td.storeFeatureArray(*acp);
         else if(a->dusage_ == simpleArrayFiller::truth_data)
             td.storeTruthArray(*acp);
-        else if(a->dusage_ == simpleArrayFiller::feature_data)
+        else if(a->dusage_ == simpleArrayFiller::weight_data)
             td.storeWeightArray(*acp);
+        delete acp; //its content was moved into td
 
         //clean up
         a->clearData();
