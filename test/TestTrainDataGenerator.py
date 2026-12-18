@@ -2,6 +2,10 @@ import numpy as np
 from djcdata import TrainData, DataCollection, SimpleArray
 import shutil
 import unittest
+import os
+import sys
+sys.path.append(os.path.dirname(__file__))
+from djctest_helpers import flat_td, ragged_td, write_collection, epoch_event_ids
 
 class RaggedTester(object):
     def __init__(self, max_per_rs=543):
@@ -94,6 +98,14 @@ class TrainData_test(TrainData):
         
         return [farr,farrint],[true_arr],[]
     
+
+
+class TrainData_marker(TrainData):
+    def __init__(self):
+        super(TrainData_marker,self).__init__()
+
+    def marker(self):
+        return 42
 
 
 class TestTrainDataGenerator(unittest.TestCase):
@@ -192,6 +204,109 @@ class TestTrainDataGenerator(unittest.TestCase):
         shutil.rmtree(dcoutdir.path)
         self.assertTrue(passed)
 
+    def test_missingFileRaises(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,15)), flat_td(range(20,25))])
+        dc.setBatchSize(4)
+        gen = dc.invokeGenerator()
+        gen.setFileTimeout(1)
+        os.remove(dc.getSamplePath(dc.samples[0]))
+        gen.prepareNextEpoch()
+        with self.assertRaises(RuntimeError):
+            gen.getBatch()
+        gen.clear()
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_emptyFile_flat(self):
+        A = list(range(0,5))
+        B = list(range(10,17))
+        E = []
+        for order in [[A, E, B], [E, A, B], [A, B, E]]:
+            with self.subTest(order=order):
+                dc, dcpath, outdir = write_collection([flat_td(ids) for ids in order])
+                dc.setBatchSize(4)
+                gen = dc.invokeGenerator()
+                self.assertEqual(gen.getNTotal(), 12)
+                self.assertEqual(epoch_event_ids(gen, ragged=False), [[0,1,2,3],[4,10,11,12],[13,14,15,16]])
+                self.assertEqual(epoch_event_ids(gen, ragged=False), [[0,1,2,3],[4,10,11,12],[13,14,15,16]])
+                shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_emptyFile_ragged(self):
+        A = ([0,1,2], [2,3,1])
+        B = ([10,11,12,13], [1,2,2,3])
+        E = ([], [])
+        for order in [[A, E, B], [E, A, B], [A, B, E]]:
+            with self.subTest(order=order):
+                dc, dcpath, outdir = write_collection([ragged_td(ids, counts) for ids, counts in order])
+                dc.setBatchSize(5)
+                gen = dc.invokeGenerator()
+                self.assertEqual(gen.getNTotal(), 7)
+                self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+                self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+                shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_sumOfSquaresBatching(self):
+        with self.subTest(case='squared_skip'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = True
+            dc.setBatchSize(30)
+            gen = dc.invokeGenerator()
+            self.assertEqual(gen.getNBatches(), 4)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3],[4],[6,7,8]])
+            shutil.rmtree(outdir, ignore_errors=True)
+        with self.subTest(case='squared_keep'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = True
+            dc.setBatchSize(30)
+            gen = dc.invokeGenerator()
+            gen.setSkipTooLargeBatches(False)
+            self.assertEqual(gen.getNBatches(), 6)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3],[4],[5],[6,7,8],[9]])
+            shutil.rmtree(outdir, ignore_errors=True)
+        with self.subTest(case='plain'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = False
+            dc.setBatchSize(9)
+            gen = dc.invokeGenerator()
+            self.assertEqual(gen.getNBatches(), 4)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3,4],[5,6,7,8],[9]])
+            shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_invokeGeneratorFromDataCollection(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,17))])
+        from djcdata.dataPipeline import invokeGeneratorFromDataCollection
+        gen = invokeGeneratorFromDataCollection(dcpath, 4)
+        self.assertEqual(gen.getNTotal(), 12)
+        self.assertEqual(gen.getBatchSize(), 4)
+        self.assertEqual(gen.getNBatches(), 3)
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_feedTrainDataCast(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,17))])
+        dc.dataclass = TrainData_marker
+        dc.setBatchSize(4)
+        gen = dc.invokeGenerator()
+        gen.prepareNextEpoch()
+        tds = list(gen.feedTrainData())
+        self.assertEqual(len(tds), 3)
+        for td in tds:
+            self.assertTrue(isinstance(td, TrainData_marker))
+            self.assertEqual(td.marker(), 42)
+        self.assertEqual(sum(td.nElements() for td in tds), 12)
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_appendedBlocks(self):
+        outdir = tempfile.mkdtemp()
+        path = os.path.join(outdir, 'file_0.djctd')
+        ragged_td([0,1,2], [2,3,1]).writeToFile(path)
+        ragged_td([10,11,12,13], [1,2,2,3]).addToFile(path)
+        dc = DataCollection()
+        dc.samples = ['file_0.djctd']
+        dc.dataDir = outdir + '/'
+        dc.setBatchSize(5)
+        gen = dc.invokeGenerator()
+        self.assertEqual(gen.getNTotal(), 7)
+        self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+        shutil.rmtree(outdir, ignore_errors=True)
 
 if __name__ == "__main__":
     unittest.main()

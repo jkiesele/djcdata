@@ -1,12 +1,12 @@
 #import as djcdata.dataPipeline
 
 from .compiled import trainDataGenerator
-from . import DataCollection
 import numpy as np
 
 def invokeGeneratorFromDataCollection(file, 
                                       batch_size,
                                       **kwargs):
+    from .DataCollection import DataCollection
     dc = DataCollection(file)
     dc.setBatchSize(batch_size)
     gen = dc.invokeGenerator(**kwargs)
@@ -45,7 +45,9 @@ class TrainDataGenerator(trainDataGenerator):
         for _ in range(self.getNBatches()):
             td = self.getBatch()
             if self.cast_to is not None:
-                td.__class__ = self.cast_to
+                out = self.cast_to()
+                out.takeFrom(td)
+                td = out
             yield td
         
     def feedNumpyData(self):

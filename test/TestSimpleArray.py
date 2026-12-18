@@ -3,6 +3,8 @@ from djcdata import SimpleArray
 import numpy as np
 import unittest
 import os
+import tempfile
+import shutil
 
 class TestSimpleArray(unittest.TestCase):
 
@@ -169,3 +171,29 @@ class TestSimpleArray(unittest.TestCase):
         a.setName("myname")
         self.assertEqual("myname", a.name())
         
+
+    def test_writeToUnwritablePath(self):
+        d = tempfile.mkdtemp()
+        missing = os.path.join(d, 'no_such_dir', 'x.djcsa')
+        with self.assertRaises(RuntimeError):
+            SimpleArray(np.zeros((2,2), dtype='float32')).writeToFile(missing)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_assignFromNumpyRejectsConversion(self):
+        rs = np.array([], dtype='int64')
+        a = SimpleArray(dtype='float32')
+        with self.assertRaises(TypeError):
+            a.assignFromNumpy(np.zeros((4,2), dtype='float64'), rs)
+        with self.assertRaises(TypeError):
+            a.assignFromNumpy(np.zeros((4,4), dtype='float32')[:, ::2], rs)
+        arr = np.arange(8, dtype='float32').reshape(4,2)
+        a.assignFromNumpy(arr, rs)
+        out = a.copyToNumpy()[0]
+        self.assertTrue(np.array_equal(out, arr))
+
+    def test_padRowsplits(self):
+        ok = SimpleArray(np.zeros((5,1), dtype='float32'), np.array([0,2,5], dtype='int64'))
+        self.assertTrue(np.array_equal(ok.copyToNumpy(True)[1], np.array([0,2,5,0,3])))
+        bad = SimpleArray(np.zeros((2,1), dtype='float32'), np.array([0,1,2], dtype='int64'))
+        with self.assertRaises(RuntimeError):
+            bad.copyToNumpy(True)

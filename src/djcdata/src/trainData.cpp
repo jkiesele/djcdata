@@ -1,4 +1,6 @@
 #include "../interface/trainData.h"
+#include <stdexcept>
+#include <utility>
 
 
 namespace py=pybind11;
@@ -222,6 +224,16 @@ void trainData::append(const trainData& td) {
     updateShapes();
 }
 
+void trainData::takeFrom(trainData& rhs){
+    if(this == &rhs)
+        return;
+    feature_arrays_ = std::move(rhs.feature_arrays_);
+    truth_arrays_ = std::move(rhs.truth_arrays_);
+    weight_arrays_ = std::move(rhs.weight_arrays_);
+    rhs.clear();
+    updateShapes();
+}
+
 
 trainData trainData::split(size_t splitindex) {
     trainData out;
@@ -317,6 +329,7 @@ bool trainData::validSlice(size_t splitindex_begin, size_t splitindex_end)const{
 void trainData::writeToFile(std::string filename)const{
 
     FILE *ofile = fopen(filename.data(), "wb");
+    if(!ofile) throw std::runtime_error("trainData::writeToFile: file "+filename+" could not be opened for writing.");
     addToFileP(ofile);
     fclose(ofile);
 
@@ -325,6 +338,7 @@ void trainData::writeToFile(std::string filename)const{
 void trainData::addToFile(std::string filename)const{
 
     FILE *ofile = fopen(filename.data(), "ab");
+    if(!ofile) throw std::runtime_error("trainData::addToFile: file "+filename+" could not be opened for writing.");
     addToFileP(ofile);
     fclose(ofile);
 }
@@ -360,7 +374,7 @@ void trainData::priv_readFromFile(std::string filename, bool memcp){
         buf = new char[fsize];
         int ret = fread(buf, 1, fsize, diskfile);
         if(!ret){
-            delete buf;
+            delete[] buf;
             throw std::runtime_error("trainData<T>::readFromFile: could not read file in memcp mode");
         }
         fclose(diskfile);
@@ -380,7 +394,7 @@ void trainData::priv_readFromFile(std::string filename, bool memcp){
 
     fclose(ifile);
     if(buf){
-        delete buf;
+        delete[] buf;
     }
 }
 
@@ -409,6 +423,22 @@ void trainData::priv_readSelfFromFileP(FILE *& ifile, const std::string& filenam
     weight_arrays_.readFromFile(ifile);
 }
 
+namespace {
+//adds the first-axis size of every array in 'add' to 'acc'. For ragged arrays also adds the
+//total number of elements, which is stored as a negative number at index 1
+void addBlockShapes(std::vector<std::vector<int> >& acc, const std::vector<std::vector<int> >& add){
+    if(acc.size() != add.size())
+        throw std::runtime_error("trainData: appended blocks in the file have different numbers of arrays");
+    for(size_t i=0;i<acc.size();i++){
+        if(acc.at(i).size() != add.at(i).size() || acc.at(i).size()<1)
+            throw std::runtime_error("trainData: appended blocks in the file have different array dimensions");
+        acc.at(i).at(0) += add.at(i).at(0);
+        if(acc.at(i).size()>1 && (acc.at(i).at(1)<0 || add.at(i).at(1)<0))
+            acc.at(i).at(1) += add.at(i).at(1);
+    }
+}
+}
+
 void trainData::readMetaDataFromFile(const std::string& filename){
 
     FILE *ifile = fopen(filename.data(), "rb");
@@ -424,6 +454,24 @@ void trainData::readMetaDataFromFile(const std::string& filename){
     truth_arrays_.readMetaDataFromFile(ifile);
     weight_arrays_.readMetaDataFromFile(ifile);
 
+    //further blocks appended with addToFile: add up their sizes
+    int ch = getc(ifile);
+    while(! feof(ifile)){
+        fseek(ifile,-1,SEEK_CUR);
+        checkFile(ifile,filename);
+        std::vector<std::vector<int> > fs, ts, ws;
+        readNested(fs, ifile);
+        readNested(ts, ifile);
+        readNested(ws, ifile);
+        typeContainer skipped;
+        skipped.readMetaDataFromFile(ifile);//features
+        skipped.readMetaDataFromFile(ifile);//truth
+        skipped.readMetaDataFromFile(ifile);//weights
+        addBlockShapes(feature_shapes_, fs);
+        addBlockShapes(truth_shapes_, ts);
+        addBlockShapes(weight_shapes_, ws);
+        ch = getc(ifile);
+    }
     fclose(ifile);
 
 }
@@ -457,7 +505,6 @@ std::vector<std::vector<int64_t>> trainData::getAllRowsplits()const{
 }
 
 std::vector<std::vector<int64_t>> trainData::readShapesAndRowSplitsFromFile(const std::string& filename){
-    std::vector<std::vector<int64_t>> all_rowsplits;
 
     FILE *ifile = fopen(filename.data(), "rb");
     checkFile(ifile,filename);
@@ -466,11 +513,47 @@ std::vector<std::vector<int64_t>> trainData::readShapesAndRowSplitsFromFile(cons
     readNested(truth_shapes_, ifile);
     readNested(weight_shapes_, ifile);
 
-    readRowSplitArray(ifile, all_rowsplits); // features
-    readRowSplitArray(ifile, all_rowsplits); // truth
-    readRowSplitArray(ifile, all_rowsplits); // weights
+    //one entry per array in file order (features, truth, weights)
+    std::vector<std::vector<int64_t>> per_array;
+    readRowSplitArray(ifile, per_array); // features
+    readRowSplitArray(ifile, per_array); // truth
+    readRowSplitArray(ifile, per_array); // weights
 
+    //further blocks appended with addToFile: merge their row splits array by array
+    int ch = getc(ifile);
+    while(! feof(ifile)){
+        fseek(ifile,-1,SEEK_CUR);
+        checkFile(ifile,filename);
+        std::vector<std::vector<int> > fs, ts, ws;
+        readNested(fs, ifile);
+        readNested(ts, ifile);
+        readNested(ws, ifile);
+        addBlockShapes(feature_shapes_, fs);
+        addBlockShapes(truth_shapes_, ts);
+        addBlockShapes(weight_shapes_, ws);
+        std::vector<std::vector<int64_t>> block;
+        readRowSplitArray(ifile, block); // features
+        readRowSplitArray(ifile, block); // truth
+        readRowSplitArray(ifile, block); // weights
+        if(block.size() != per_array.size())
+            throw std::runtime_error("trainData::readShapesAndRowSplitsFromFile: appended blocks have different numbers of arrays");
+        for(size_t i=0;i<per_array.size();i++)
+            per_array.at(i) = simpleArrayBase::mergeRowSplits(per_array.at(i), block.at(i));
+        ch = getc(ifile);
+    }
     fclose(ifile);
+
+    //keep each distinct, non-empty row split vector once
+    std::vector<std::vector<int64_t>> all_rowsplits;
+    for(const auto& rs: per_array){
+        if(!rs.size())
+            continue;
+        bool found = false;
+        for(const auto& existing: all_rowsplits)
+            if(existing == rs){ found=true; break; }
+        if(!found)
+            all_rowsplits.push_back(rs);
+    }
     return all_rowsplits;
 }
 
@@ -491,19 +574,11 @@ void trainData::checkFile(FILE *& ifile, const std::string& filename)const{
 
 }
 
-void trainData::readRowSplitArray(FILE *& ifile, std::vector<std::vector<int64_t>> &all_rowsplits)const{
+void trainData::readRowSplitArray(FILE *& ifile, std::vector<std::vector<int64_t>> &per_array)const{
     size_t size = 0;
     io::readFromFile(&size, ifile);
-    for(size_t i=0;i<size;i++){
-        auto frs = simpleArrayBase::readRowSplitsFromFileP(ifile, true);
-        if(frs.size()){
-            bool found = false;
-            for(const auto& existing: all_rowsplits)
-                if(existing == frs){ found=true; break; }
-            if(!found)
-                all_rowsplits.push_back(frs);
-        }
-    }
+    for(size_t i=0;i<size;i++)
+        per_array.push_back(simpleArrayBase::readRowSplitsFromFileP(ifile, true));
 }
 
 std::vector<std::vector<int> > trainData::getShapes(const typeContainer& a)const{
@@ -542,21 +617,20 @@ py::list trainData::transferNamesToPyList(const typeContainer& tc)const{
     return out;
 }
 
-py::list trainData::transferShapesToPyList(const std::vector<std::vector<int> >& vs)const{
+py::list trainData::transferShapesToPyList(const std::vector<std::vector<int> >& vs, const typeContainer& tc)const{
     py::list out;
-    for(const auto& a: vs){
+    for(size_t k=0;k<vs.size();k++){
+        const auto& a = vs.at(k);
+        //ragged: marked by a negative shape entry, or (empty ragged array, entry is 0) by row splits
+        bool isragged = k<tc.size() && tc.at(k).isRagged();
+        for(const auto& s: a)
+            if(s<0)
+                isragged=true;
         py::list nlist;
-        bool wasragged=false;
-        for(size_t i=1;i<a.size();i++){
-            if(a.at(i)<0){
-                nlist = py::list();//ignore everything before
-                wasragged=true;
-            }
-            else
-                nlist.append(std::abs(a.at(i)));
-        }
+        for(size_t i = isragged ? 2 : 1; i<a.size(); i++)
+            nlist.append(std::abs(a.at(i)));
         out.append(nlist);
-        if(wasragged){
+        if(isragged){
             py::list rslist;
             rslist.append(1);
             out.append(rslist);
@@ -570,7 +644,7 @@ py::list trainData::transferDTypesToPyList(const typeContainer& tc)const{
     for(size_t k=0;k<tc.size();k++){
         const auto& a = tc.at(k).shape();
 
-        bool isragged=false;
+        bool isragged=tc.at(k).isRagged();
         for(size_t i=0;i<a.size();i++){
             if(a.at(i)<0){
                 isragged=true;
@@ -587,8 +661,9 @@ py::list trainData::transferDTypesToPyList(const typeContainer& tc)const{
 
 py::list trainData::getTruthRaggedFlags()const{
     py::list out;
-    for(const auto& a: truth_shapes_){
-        bool isragged = false;
+    for(size_t k=0;k<truth_shapes_.size();k++){
+        const auto& a = truth_shapes_.at(k);
+        bool isragged = k<truth_arrays_.size() && truth_arrays_.at(k).isRagged();
         for(const auto & s: a)
             if(s<0){
                 isragged=true;

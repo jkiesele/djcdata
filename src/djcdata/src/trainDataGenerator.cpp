@@ -10,15 +10,13 @@ trainDataGenerator::trainDataGenerator() :debuglevel(0),
 }
 
 trainDataGenerator::~trainDataGenerator(){
-    if(readthread_){
-        readthread_->join();
-        delete readthread_;
-    }
+    joinReadThread(false);
 
 }
 
 
 void trainDataGenerator::shuffleFileList(){
+    joinReadThread(false); //the reader uses the index lists that are reshuffled below
     std::random_device rd;
     std::mt19937 g(rd());
     g.seed(randomcount_);
@@ -82,6 +80,27 @@ void trainDataGenerator::readBuffer(){ //inject by file shuffle here
     }
     buffer_read.clear();
     throw std::runtime_error("trainDataGenerator<T>::readBuffer: file "+nextread_+ " could not be read.");
+}
+
+void trainDataGenerator::readBufferThread() noexcept {
+    try{
+        readBuffer();
+    }
+    catch(...){
+        readexception_ = std::current_exception();
+    }
+}
+
+void trainDataGenerator::joinReadThread(bool rethrow){
+    if(readthread_){
+        readthread_->join();
+        delete readthread_;
+        readthread_=0;
+    }
+    std::exception_ptr e = readexception_;
+    readexception_ = nullptr;
+    if(rethrow && e)
+        std::rethrow_exception(e);
 }
 
 void trainDataGenerator::readInfo(){
@@ -243,6 +262,15 @@ void trainDataGenerator::prepareSplitting(){
 }
 
 bool trainDataGenerator::tdHasRaggedDimension(const trainData& td)const{
+    for(int i=0;i<td.nFeatureArrays();i++)
+        if(td.featureArray(i).isRagged())
+            return true;
+    for(int i=0;i<td.nTruthArrays();i++)
+        if(td.truthArray(i).isRagged())
+            return true;
+    for(int i=0;i<td.nWeightArrays();i++)
+        if(td.weightArray(i).isRagged())
+            return true;
     for(const auto& sv: td.featureShapes())
         for(const auto& s:sv)
             if(s<0)
@@ -269,11 +297,7 @@ bool trainDataGenerator::isEmpty()const{
 void trainDataGenerator::prepareNextEpoch(){
 
     //prepare for next epoch, pre-read first file
-    if(readthread_){
-        readthread_->join(); //this is slow! FIXME: better way to exit gracefully in a simple way
-        delete readthread_;
-
-    }
+    joinReadThread(false);
     buffer_store.clear();
     buffer_read.clear();
     filecount_=0;
@@ -284,16 +308,12 @@ void trainDataGenerator::prepareNextEpoch(){
     nextreadIdx_ = shuffle_indices_.at(filecount_);
     nextread_ = orig_infiles_.at(nextreadIdx_);
     filecount_++;
-    readthread_ = new std::thread(&trainDataGenerator::readBuffer,this);
+    readthread_ = new std::thread(&trainDataGenerator::readBufferThread,this);
 
 }
 
 void trainDataGenerator::end(){
-    if(readthread_){
-        readthread_->join(); //this is slow! FIXME: better way to exit gracefully in a simple way
-        delete readthread_;
-        readthread_=0;
-    }
+    joinReadThread(false);
 }
 
 void trainDataGenerator::clear(){
@@ -347,11 +367,7 @@ trainData  trainDataGenerator::prepareBatch(){
 
     while(bufferelements-lastbuffersplit_<expect_batchelements){
         //if thread, read join
-        if(readthread_){
-            readthread_->join();
-            delete readthread_;
-            readthread_=0;
-        }
+        joinReadThread(true);
         if(lastbuffersplit_)
             if(lastbuffersplit_ != buffer_store.nElements()){
                 buffer_store = buffer_store.getSlice(lastbuffersplit_,buffer_store.nElements());//cut the front part
@@ -388,7 +404,7 @@ trainData  trainDataGenerator::prepareBatch(){
                 std::cout << "start new read on file "<< nextread_ <<std::endl;
 
             filecount_++;
-            readthread_ = new std::thread(&trainDataGenerator::readBuffer,this);
+            readthread_ = new std::thread(&trainDataGenerator::readBufferThread,this);
         }
     }
 

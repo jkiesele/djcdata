@@ -18,6 +18,6 @@ if not len(args.remove):
     dc.validate(remove=True, skip_first=int(args.skip_first))
 else:
     dc.removeEntry(args.remove)
-    print('total size after: '+str(dc.nsamples))
+    print('total size after: '+str(len(dc.samples)))
 
 dc.writeToFile(args.inputDataCollection)

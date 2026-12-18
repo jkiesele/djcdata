@@ -21,6 +21,8 @@
 #include <iostream>
 #include <cstdint>
 #include <sstream>
+#include <algorithm>
+#include <stdexcept>
 #include <cmath>
 
 #include "pybind11/pybind11.h"
@@ -260,7 +262,7 @@ public:
      */
     void assignData(T *d){
         if(data_ && !assigned_)
-            delete data_;
+            delete[] data_;
         data_=d;
         assigned_=true;
     }
@@ -458,7 +460,7 @@ simpleArray<T>::simpleArray(simpleArray<T> && a) :
     if (&a == this){
         return;}
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = a.data_;
@@ -479,7 +481,7 @@ simpleArray<T>& simpleArray<T>::operator=(simpleArray<T> && a) {
     if (&a == this)
         return *this;
     if (data_ && !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = a.data_;
@@ -522,7 +524,7 @@ bool simpleArray<T>::operator==(const simpleArray<T>& rhs)const{
 template<class T>
 void simpleArray<T>::clear() {
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     data_ = 0;
     shape_.clear();
     rowsplits_.clear();
@@ -544,8 +546,9 @@ template<class T>
 void simpleArray<T>::setShape(std::vector<int> shape,const std::vector<int64_t>& rowsplits) {
     if(rowsplits.size()){
         *this = simpleArray<T>(shape,rowsplits);
+        return;
     }
-    int size = sizeFromShape(shape);
+    size_t size = sizeFromShape(shape);
     if (size != size_) {
         *this = simpleArray<T>(shape);
     } else if (size == size_) {
@@ -620,7 +623,7 @@ simpleArray<T> simpleArray<T>::split(size_t splitindex) {
     memcpy(odata, data_, splitpoint * sizeof(T));
     memcpy(rdata, data_ + splitpoint, remaining * sizeof(T));
     if(!assigned_)
-        delete data_;
+        delete[] data_;
     out.data_ = odata;
     data_ = rdata;
     ///insert rowsplit logic below
@@ -707,12 +710,12 @@ template<class T>
 size_t simpleArray<T>::validSlices(std::vector<size_t> splits)const{
     size_t out=0;
     if(!isRagged()){
-        while(splits.at(out) <= shape_.at(0) && out< splits.size())
+        while(out < splits.size() && splits.at(out) <= shape_.at(0))
             out++;
         return out;
     }
     else{
-        while(splits.at(out) < rowsplits_.size() && out < splits.size())
+        while(out < splits.size() && splits.at(out) < rowsplits_.size())
             out++;
         return out;
     }
@@ -814,7 +817,7 @@ void simpleArray<T>::append(const simpleArray<T>& a) {
     memcpy(ndata, data_, size_ * sizeof(T));
     memcpy(ndata + size_, a.data_, a.size_ * sizeof(T));
     if(!assigned_)
-        delete data_;
+        delete[] data_;
     data_ = ndata;
     size_ = size_ + a.size_;
     ///insert rowsplit logic below
@@ -927,6 +930,7 @@ void simpleArray<T>::readFromFileP(FILE *& ifile, bool skip_data) {
 template<class T>
 void simpleArray<T>::writeToFile(const std::string& f)const{
     FILE *ofile = fopen(f.data(), "wb");
+    if(!ofile) throw std::runtime_error("simpleArray<T>::writeToFile: file "+f+" could not be opened for writing.");
     float version = DJCDATAVERSION;
     io::writeToFile(&version, ofile);
     addToFileP(ofile);
@@ -978,7 +982,7 @@ void simpleArray<T>::copyFrom(const simpleArray<T>& a) {
         return;
     }
     if (data_&& !assigned_)
-        delete data_;
+        delete[] data_;
     name_=a.name_;
     featnames_=a.featnames_;
     data_ = new T[a.size_];
@@ -1249,6 +1253,9 @@ std::vector<int64_t> simpleArray<T>::padRowsplits()const{ //rs 0, 1, 1 element
             nelements=3;
         out.resize(nelements,0);
         out.at(out.size()-1) = presize;
+        //the first presize entries must still be the row splits, otherwise there was no room for the count
+        if(out.size() < presize || !std::equal(rowsplits_.begin(), rowsplits_.end(), out.begin()))
+            throw std::runtime_error("simpleArray<T>::padRowsplits: the array has too few elements to pad its row splits. Use pad_rowsplits=False.");
     }
     return out;
 }

@@ -93,7 +93,7 @@ class YourTrainDataClass(TrainData):
         truths_array = SimpleArray(truths, name="truths")
 
         # Return a tuple of (feature_arrays, truth_arrays, weight_arrays)
-        return [features_array, features_array2], [truths_array], [weights] if weights is not None else []
+        return [features_array1, features_array2], [truths_array], [weights] if weights is not None else []
 ```
 
 - **Features**: Input data for your model.
@@ -159,14 +159,20 @@ batch_size = 32
 traingen.setBatchSize(batch_size)
 valgen.setBatchSize(batch_size)
 
-# Training loop
-model.fit(
-    traingen.feedNumpyData(),
-    steps_per_epoch=traingen.getNBatches(),
-    validation_data=valgen.feedNumpyData(),
-    validation_steps=valgen.getNBatches(),
-    epochs=num_epochs
-)
+# Training loop. feedNumpyData() yields exactly one epoch (getNBatches() batches) and the
+# generators must be prepared before every epoch, so every epoch gets its own fit call.
+for epoch in range(num_epochs):
+    traingen.shuffleFileList()   # optional, must come before prepareNextEpoch()
+    traingen.prepareNextEpoch()
+    valgen.prepareNextEpoch()
+    model.fit(
+        traingen.feedNumpyData(),
+        steps_per_epoch=traingen.getNBatches(),
+        validation_data=valgen.feedNumpyData(),
+        validation_steps=valgen.getNBatches(),
+        initial_epoch=epoch,
+        epochs=epoch + 1
+    )
 ```
 
 #### Using PyTorch
@@ -174,7 +180,7 @@ model.fit(
 For PyTorch models, use the `DJCDataLoader` class to create data loaders compatible with PyTorch's training loop.
 
 ```python
-from djcdata import DJCDataLoader
+from djcdata.torch_interface import DJCDataLoader
 import torch
 
 # Device configuration

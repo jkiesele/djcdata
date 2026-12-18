@@ -173,6 +173,11 @@ public:
     void append(const trainData& );
 
     /*
+     * takes over all arrays of rhs without copying. rhs is empty afterwards
+     */
+    void takeFrom(trainData& rhs);
+
+    /*
      * split along first axis
      * Returns the second part, leaves the first.
      */
@@ -243,13 +248,13 @@ public:
 
 
      inline pybind11::list getNumpyFeatureShapes()const{
-         return transferShapesToPyList(feature_shapes_);
+         return transferShapesToPyList(feature_shapes_, feature_arrays_);
      }
      inline pybind11::list getNumpyTruthShapes()const{
-         return transferShapesToPyList(truth_shapes_);
+         return transferShapesToPyList(truth_shapes_, truth_arrays_);
      }
      inline pybind11::list getNumpyWeightShapes()const{
-         return transferShapesToPyList(weight_shapes_);
+         return transferShapesToPyList(weight_shapes_, weight_arrays_);
      }
 
      inline pybind11::list getNumpyFeatureDTypes()const{
@@ -318,7 +323,7 @@ private:
     void checkFile(FILE *& f, const std::string& filename="")const;
 
 
-    // Reads one typeContainer's worth of arrays from the file, collecting all distinct rowsplits found.
+    // Reads one typeContainer's worth of arrays from the file and appends the row splits of every array (empty vector for a non-ragged array).
     void readRowSplitArray(FILE *&, std::vector<std::vector<int64_t>> &all_rs)const;
 
     std::vector<std::vector<int> > getShapes(const typeContainer& a)const;
@@ -331,7 +336,7 @@ private:
     void updateShapes();
 
     pybind11::list transferNamesToPyList(const typeContainer&)const;
-    pybind11::list transferShapesToPyList(const std::vector<std::vector<int> >&)const;
+    pybind11::list transferShapesToPyList(const std::vector<std::vector<int> >&, const typeContainer&)const;
     pybind11::list transferDTypesToPyList(const typeContainer&)const;
 
 

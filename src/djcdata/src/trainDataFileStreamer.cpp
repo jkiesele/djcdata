@@ -1,6 +1,7 @@
 
 #include "../interface/trainDataFileStreamer.h"
 #include "../interface/trainData.h"
+#include <stdexcept>
 
 namespace djc{
 
@@ -9,6 +10,7 @@ trainDataFileStreamer::trainDataFileStreamer(
         float bufferInMB):filename_(filename),buffermb_(bufferInMB){
     //create the file
     FILE *ofile = fopen(filename.data(), "wb");
+    if(!ofile) throw std::runtime_error("trainDataFileStreamer: file "+filename+" could not be created.");
     fclose(ofile);
 
     activestreamers_=&arraystreamers_a_; //not threaded yet
@@ -27,8 +29,9 @@ void trainDataFileStreamer::writeBuffer(bool sync){//sync has no effect yet
             td.storeFeatureArray(*acp);
         else if(a->dusage_ == simpleArrayFiller::truth_data)
             td.storeTruthArray(*acp);
-        else if(a->dusage_ == simpleArrayFiller::feature_data)
+        else if(a->dusage_ == simpleArrayFiller::weight_data)
             td.storeWeightArray(*acp);
+        delete acp; //its content was moved into td
 
         //clean up
         a->clearData();

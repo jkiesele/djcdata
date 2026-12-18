@@ -3,6 +3,12 @@ from djcdata.SimpleArray import SimpleArray
 import numpy as np
 import unittest
 import os
+import sys
+import tempfile
+import shutil
+import struct
+sys.path.append(os.path.dirname(__file__))
+from djctest_helpers import flat_td, ragged_td
 
 class TestTrainData(unittest.TestCase):
     
@@ -158,3 +164,93 @@ class TestTrainData(unittest.TestCase):
         #data, rs, data, rs
         self.assertEqual(td.getNumpyFeatureDTypes(), ['int32','int64','float32','int64'])
         
+
+    def test_emptyRoundTrip_flat(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'empty.djctd')
+        td = flat_td([])
+        td.writeToFile(path)
+        td2 = TrainData()
+        td2.readFromFile(path)
+        self.assertTrue(td2 == td)
+        self.assertEqual(td2.nElements(), 0)
+        self.assertEqual(td2.nFeatureArrays(), 1)
+        self.assertEqual(td2.getNumpyFeatureShapes(), [[2]])
+        self.assertEqual(td2.getNumpyFeatureDTypes(), ['float32'])
+        f = td2.transferFeatureListToNumpy(False)
+        self.assertEqual(len(f), 1)
+        self.assertEqual(f[0].shape, (0, 2))
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_emptyLegacyEncoding(self):
+        d = tempfile.mkdtemp()
+        new_path = os.path.join(d, 'new.djctd')
+        legacy_path = os.path.join(d, 'legacy.djctd')
+        td = flat_td([])
+        td.writeToFile(new_path)
+        with open(new_path, 'rb') as fd:
+            data = fd.read()
+        pattern = struct.pack('<f', 2.1) + b'\x00' * 9
+        legacy = struct.pack('<f', 2.1) + b'\x01' + b'\x00' * 8
+        self.assertEqual(data.count(pattern), 2)
+        with open(legacy_path, 'wb') as fd:
+            fd.write(data.replace(pattern, legacy))
+        td2 = TrainData()
+        td2.readFromFile(legacy_path)
+        self.assertTrue(td2 == td)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_emptyRoundTrip_ragged(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'empty.djctd')
+        td = ragged_td([], [])
+        td.writeToFile(path)
+        td2 = TrainData()
+        td2.readFromFile(path)
+        self.assertTrue(td2 == td)
+        self.assertEqual(td2.nElements(), 0)
+        self.assertEqual(td2.getNumpyFeatureShapes(), [[2], [1]])
+        self.assertEqual(td2.getNumpyFeatureDTypes(), ['float32', 'int64'])
+        self.assertEqual(td2.getTruthRaggedFlags(), [True])
+        f = td2.transferFeatureListToNumpy(False)
+        self.assertEqual(len(f), 2)
+        self.assertEqual(f[0].shape, (0, 2))
+        self.assertEqual(f[1].shape, (1, 1))
+        self.assertEqual(f[1][0, 0], 0)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_writeToUnwritablePath(self):
+        d = tempfile.mkdtemp()
+        missing = os.path.join(d, 'no_such_dir', 'x.djctd')
+        with self.assertRaises(RuntimeError):
+            flat_td([0]).writeToFile(missing)
+        with self.assertRaises(RuntimeError):
+            flat_td([0]).addToFile(missing)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_readIn(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'f.djctd')
+        td = flat_td([0,1,2])
+        td.writeToFile(path)
+        a = TrainData()
+        a.readIn(path)
+        self.assertTrue(a == td)
+        b = TrainData()
+        b.readIn(path, True)
+        self.assertEqual(b.nElements(), 3)
+        self.assertEqual(b.getNumpyFeatureShapes(), [[2]])
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_appendedBlocksMetaData(self):
+        outdir = tempfile.mkdtemp()
+        path = os.path.join(outdir, 'file_0.djctd')
+        ragged_td([0,1,2], [2,3,1]).writeToFile(path)
+        ragged_td([10,11,12,13], [1,2,2,3]).addToFile(path)
+        m = TrainData()
+        m.readMetaDataFromFile(path)
+        self.assertEqual(m.nElements(), 7)
+        full = TrainData()
+        full.readFromFile(path)
+        self.assertEqual(full.nElements(), 7)
+        shutil.rmtree(outdir, ignore_errors=True)

@@ -73,7 +73,9 @@ void makeArr(M& m, std::string name){
             .def("append", static_cast<void (simpleArray<T>::*)(const simpleArray<T> &)>(&simpleArray<T>::append))
             //numpy bindings
 
-            .def("assignFromNumpy", &simpleArray<T>::assignFromNumpy)
+            //no implicit conversion of the data array: a converted temporary would leave a dangling pointer
+            .def("assignFromNumpy", &simpleArray<T>::assignFromNumpy,
+                    py::arg("ndarr").noconvert(), py::arg("rowsplits"))
             .def("transferToNumpy", &simpleArray<T>::transferToNumpy, py::arg("pad_rowsplits")=false)
             .def("createFromNumpy", &simpleArray<T>::createFromNumpy)
             .def("copyToNumpy", &simpleArray<T>::copyToNumpy, py::arg("pad_rowsplits")=false);
@@ -119,6 +121,7 @@ void makeTD(M & m, std::string name){
 
         .def("truncate", &trainData::truncate)
         .def("append", &trainData::append)
+        .def("takeFrom", &trainData::takeFrom)
         .def("split", &trainData::split)
         .def("nElements", &trainData::nElements)
         .def("readMetaDataFromFile", &trainData::readMetaDataFromFile)

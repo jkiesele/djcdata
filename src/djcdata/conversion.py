@@ -1,4 +1,5 @@
 import traceback
+import sys
 
 try:
     import datastructures
@@ -10,7 +11,7 @@ except ImportError as e:
     )
     print("\nOriginal exception traceback:")
     traceback.print_exc()
-    exit()
+    sys.exit(1)
     
 class_options=[]
 import inspect, sys

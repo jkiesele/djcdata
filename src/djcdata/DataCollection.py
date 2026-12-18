@@ -32,13 +32,15 @@ class DataCollection(object):
         self.clear()
         
         self.istestdata=False
+        # if True, the batch size limits the sum over the events of a batch of
+        # (number of ragged elements of the event)^2 instead of the number of ragged elements
         self.batch_uses_sum_of_squares=False
         self.gen = None
         self.__batchsize=1
         self.optionsdict={}
         self.weighterobjects={}
         self.batch_mode = False
-        self.nprocs=-1
+        self.nprocs=nprocs
         self.no_copy_on_convert=True
         
         if infile:
@@ -170,15 +172,20 @@ class DataCollection(object):
     def validate(self, remove=True, skip_first=0):
         '''
         checks if all samples in the collection can be read properly.
-        removes the invalid samples from the sample list.
-        Also removes the original link to the root file, so recover cannot be run
-        (this might be changed in future implementations)
+        removes the invalid samples from the sample list and, if the source list has the same
+        length as the sample list, the corresponding entries from the source list.
+        The first skip_first samples are not checked and are kept.
         '''
         validsourcelist = len(self.samples) == len(self.sourceList)
         newsamples=[]
         newsources=[]
         for i in range(len(self.samples)):
-            if i < skip_first: continue
+            if i < skip_first:
+                #not checked, but kept
+                newsamples.append(self.samples[i])
+                if validsourcelist:
+                    newsources.append(self.sourceList[i])
+                continue
             td = self.dataclass ()
             fullpath=self.getSamplePath(self.samples[i])
             print('reading '+fullpath, str(i), '/', str(len(self.samples)))
@@ -198,14 +205,16 @@ class DataCollection(object):
                 print('problem with file, removing ', fullpath)
                 
         self.samples = newsamples
-        self.newsources = newsources
+        if validsourcelist:
+            self.sourceList = newsources
                 
     def removeEntry(self,relative_path_to_entry):
         for i in range(len(self.samples)):
             if relative_path_to_entry==self.samples[i]:
                 print('removing '+self.samples[i])
+                if len(self.sourceList) == len(self.samples):
+                    del self.sourceList[i]
                 del self.samples[i]
-                del self.sourceList[i]
                 break
                  
         
@@ -300,10 +309,11 @@ class DataCollection(object):
         out=DataCollection()
         out.dataDir = self.dataDir
         out.dataclass = self.dataclass #anyway just a dummy
+        sources_in_sync = len(self.sourceList) == len(self.samples)
         out.samples = self.samples[nin:]
         self.samples = self.samples[:nin]
         
-        if len(self.sourceList) == len(self.samples):
+        if sources_in_sync:
             out.sourceList = self.sourceList[nin:]
             self.sourceList = self.sourceList[:nin]
         else:
@@ -458,6 +468,7 @@ class DataCollection(object):
         
         
         from multiprocessing import Process, Queue, cpu_count, Lock
+        import queue as _queue
         wo_queue = Queue()
         writelock=Lock()
         thispid=str(os.getpid())
@@ -493,6 +504,13 @@ class DataCollection(object):
         alldone=False
         results=[]
 
+        def _register(res):
+            results.append(res)
+            idx = res[0] - startindex
+            logging.info('finished %s...' % self.sourceList[res[0]])
+            processfinished[idx] = True
+            processes[idx].join(5)
+            processrunning[idx] = False
         try:
             while not alldone:
                 nrunning=0
@@ -513,14 +531,24 @@ class DataCollection(object):
                 
                 
                 if not wo_queue.empty():
-                    res=wo_queue.get()
-                    results.append(res)
-                    originrootindex=res[0]
-                    logging.info('finished %s...' % self.sourceList[originrootindex])
-                    processfinished[originrootindex-startindex]=True
-                    processes      [originrootindex-startindex].join(5)
-                    processrunning [originrootindex-startindex]=False  
+                    _register(wo_queue.get())
                     #immediately send the next
+                    continue
+
+                #a child that died without reporting (killed, segfault) must not block forever
+                found_dead = False
+                for i in range(len(processes)):
+                    if processrunning[i] and not processes[i].is_alive():
+                        try:
+                            #a result may still be in transit, also one of another child
+                            _register(wo_queue.get(timeout=2))
+                        except _queue.Empty:
+                            print('conversion process for '+self.sourceList[startindex+i]+
+                                  ' died without reporting, exit code '+str(processes[i].exitcode))
+                            _register((startindex+i, [False, '', 0]))
+                        found_dead = True
+                        break
+                if found_dead:
                     continue
                   
                 results = sorted(results, key=lambda x:x[0])    

@@ -363,6 +363,19 @@ class TestDJCDataLoaderNBatches(unittest.TestCase):
                         expected = self._expectedNBatchesFlat(nevents, batch_size)
                     self._checkLoader(l, expected, nevents, batch_size, ragged)
 
+    def test_lazy_start(self):
+        path = self._createDataCollection(TrainData_flat)
+        loader = DJCDataLoader(data_path=path, batch_size=self.batch_size_flat,
+                               shuffle=True, device='cpu')
+        self.assertIsNone(loader.iterator)
+        val_loader = loader.split(split_fraction=0.2)
+        self.assertIsNone(loader.iterator)
+        self.assertIsNone(val_loader.iterator)
+        first = next(loader)            # next() without a preceding iter() must work
+        self.assertEqual(len(first), 2)
+        nbatches = sum(1 for _ in loader)
+        self.assertEqual(nbatches, len(loader))
+
 
 if __name__ == "__main__":
     unittest.main()
