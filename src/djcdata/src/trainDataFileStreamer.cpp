@@ -1,6 +1,7 @@
 
 #include "../interface/trainDataFileStreamer.h"
 #include "../interface/trainData.h"
+#include <stdexcept>
 
 namespace djc{
 
@@ -9,6 +10,7 @@ trainDataFileStreamer::trainDataFileStreamer(
         float bufferInMB):filename_(filename),buffermb_(bufferInMB){
     //create the file
     FILE *ofile = fopen(filename.data(), "wb");
+    if(!ofile) throw std::runtime_error("trainDataFileStreamer: file "+filename+" could not be created.");
     fclose(ofile);
 
     activestreamers_=&arraystreamers_a_; //not threaded yet

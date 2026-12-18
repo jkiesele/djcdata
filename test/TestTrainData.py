@@ -218,3 +218,12 @@ class TestTrainData(unittest.TestCase):
         self.assertEqual(f[1].shape, (1, 1))
         self.assertEqual(f[1][0, 0], 0)
         shutil.rmtree(d, ignore_errors=True)
+
+    def test_writeToUnwritablePath(self):
+        d = tempfile.mkdtemp()
+        missing = os.path.join(d, 'no_such_dir', 'x.djctd')
+        with self.assertRaises(RuntimeError):
+            flat_td([0]).writeToFile(missing)
+        with self.assertRaises(RuntimeError):
+            flat_td([0]).addToFile(missing)
+        shutil.rmtree(d, ignore_errors=True)

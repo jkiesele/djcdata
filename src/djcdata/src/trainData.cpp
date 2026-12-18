@@ -1,4 +1,5 @@
 #include "../interface/trainData.h"
+#include <stdexcept>
 
 
 namespace py=pybind11;
@@ -317,6 +318,7 @@ bool trainData::validSlice(size_t splitindex_begin, size_t splitindex_end)const{
 void trainData::writeToFile(std::string filename)const{
 
     FILE *ofile = fopen(filename.data(), "wb");
+    if(!ofile) throw std::runtime_error("trainData::writeToFile: file "+filename+" could not be opened for writing.");
     addToFileP(ofile);
     fclose(ofile);
 
@@ -325,6 +327,7 @@ void trainData::writeToFile(std::string filename)const{
 void trainData::addToFile(std::string filename)const{
 
     FILE *ofile = fopen(filename.data(), "ab");
+    if(!ofile) throw std::runtime_error("trainData::addToFile: file "+filename+" could not be opened for writing.");
     addToFileP(ofile);
     fclose(ofile);
 }

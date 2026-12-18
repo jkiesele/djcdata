@@ -458,6 +458,7 @@ class DataCollection(object):
         
         
         from multiprocessing import Process, Queue, cpu_count, Lock
+        import queue as _queue
         wo_queue = Queue()
         writelock=Lock()
         thispid=str(os.getpid())
@@ -493,6 +494,13 @@ class DataCollection(object):
         alldone=False
         results=[]
 
+        def _register(res):
+            results.append(res)
+            idx = res[0] - startindex
+            logging.info('finished %s...' % self.sourceList[res[0]])
+            processfinished[idx] = True
+            processes[idx].join(5)
+            processrunning[idx] = False
         try:
             while not alldone:
                 nrunning=0
@@ -513,14 +521,24 @@ class DataCollection(object):
                 
                 
                 if not wo_queue.empty():
-                    res=wo_queue.get()
-                    results.append(res)
-                    originrootindex=res[0]
-                    logging.info('finished %s...' % self.sourceList[originrootindex])
-                    processfinished[originrootindex-startindex]=True
-                    processes      [originrootindex-startindex].join(5)
-                    processrunning [originrootindex-startindex]=False  
+                    _register(wo_queue.get())
                     #immediately send the next
+                    continue
+
+                #a child that died without reporting (killed, segfault) must not block forever
+                found_dead = False
+                for i in range(len(processes)):
+                    if processrunning[i] and not processes[i].is_alive():
+                        try:
+                            #a result may still be in transit, also one of another child
+                            _register(wo_queue.get(timeout=2))
+                        except _queue.Empty:
+                            print('conversion process for '+self.sourceList[startindex+i]+
+                                  ' died without reporting, exit code '+str(processes[i].exitcode))
+                            _register((startindex+i, [False, '', 0]))
+                        found_dead = True
+                        break
+                if found_dead:
                     continue
                   
                 results = sorted(results, key=lambda x:x[0])    

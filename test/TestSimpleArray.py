@@ -3,6 +3,8 @@ from djcdata import SimpleArray
 import numpy as np
 import unittest
 import os
+import tempfile
+import shutil
 
 class TestSimpleArray(unittest.TestCase):
 
@@ -169,3 +171,10 @@ class TestSimpleArray(unittest.TestCase):
         a.setName("myname")
         self.assertEqual("myname", a.name())
         
+
+    def test_writeToUnwritablePath(self):
+        d = tempfile.mkdtemp()
+        missing = os.path.join(d, 'no_such_dir', 'x.djcsa')
+        with self.assertRaises(RuntimeError):
+            SimpleArray(np.zeros((2,2), dtype='float32')).writeToFile(missing)
+        shutil.rmtree(d, ignore_errors=True)

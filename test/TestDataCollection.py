@@ -27,6 +27,21 @@ class TrainData_weightertest(TrainData):
         return [feat],[truth],[]
 
 
+class TrainData_crashtest(TrainData):
+    '''ends its own process without reporting if the source file contains the word crash'''
+    def __init__(self):
+        super(TrainData_crashtest,self).__init__()
+
+    def convertFromSourceFile(self, filename, weighterobjects, istraining):
+        with open(filename) as f:
+            content = f.read()
+        if 'crash' in content:
+            os._exit(1)
+        feat = np.zeros((10,1), dtype='float32')
+        truth = np.zeros((10,1), dtype='float32')
+        return [feat],[truth],[]
+
+
 class TestDataCollection(unittest.TestCase):
 
     def writeFileList(self, files, path):
@@ -87,6 +102,35 @@ class TestDataCollection(unittest.TestCase):
         self.checkConverted(dcfile, 2)
 
         shutil.rmtree(outdir.path)
+
+    def test_deadChildDoesNotHang(self):
+        import signal, tempfile
+        srcdir = tempfile.mkdtemp()
+        outdir = TempDirName()
+        sources = []
+        for name, content in [('a.src','ok'), ('b.src','crash'), ('c.src','ok')]:
+            p = os.path.join(srcdir, name)
+            with open(p, 'w') as f:
+                f.write(content)
+            sources.append(p)
+
+        dc = DataCollection()
+        dc.sourceList = sources
+        dc.no_copy_on_convert = True
+        dc.nprocs = 2   # must not be 1: the conversion has to run in child processes
+
+        def on_timeout(signum, frame):
+            raise TimeoutError('conversion did not return')
+        old = signal.signal(signal.SIGALRM, on_timeout)
+        signal.alarm(120)
+        try:
+            with self.assertRaisesRegex(Exception, 'write not successful'):
+                dc.createDataFromSource(TrainData_crashtest, outputDir=outdir.path)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+            shutil.rmtree(srcdir, ignore_errors=True)
+            shutil.rmtree(outdir.path, ignore_errors=True)
 
 
 if __name__ == '__main__':

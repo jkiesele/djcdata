@@ -927,6 +927,7 @@ void simpleArray<T>::readFromFileP(FILE *& ifile, bool skip_data) {
 template<class T>
 void simpleArray<T>::writeToFile(const std::string& f)const{
     FILE *ofile = fopen(f.data(), "wb");
+    if(!ofile) throw std::runtime_error("simpleArray<T>::writeToFile: file "+f+" could not be opened for writing.");
     float version = DJCDATAVERSION;
     io::writeToFile(&version, ofile);
     addToFileP(ofile);
