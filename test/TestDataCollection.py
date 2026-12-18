@@ -132,6 +132,21 @@ class TestDataCollection(unittest.TestCase):
             shutil.rmtree(srcdir, ignore_errors=True)
             shutil.rmtree(outdir.path, ignore_errors=True)
 
+    def test_splitKeepsSourceList(self):
+        dc = DataCollection()
+        dc.samples = ['a','b','c','d','e']
+        dc.sourceList = ['A','B','C','D','E']
+        out = dc.split(0.8)
+        self.assertEqual(dc.samples, ['a','b','c','d'])
+        self.assertEqual(dc.sourceList, ['A','B','C','D'])
+        self.assertEqual(out.samples, ['e'])
+        self.assertEqual(out.sourceList, ['E'])
+        dc2 = DataCollection()
+        dc2.samples = ['a','b','c','d','e']
+        dc2.sourceList = ['A']
+        out2 = dc2.split(0.8)
+        self.assertEqual(dc2.sourceList, [])
+        self.assertEqual(out2.sourceList, [])
 
 if __name__ == '__main__':
     unittest.main()

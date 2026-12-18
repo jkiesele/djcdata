@@ -300,10 +300,11 @@ class DataCollection(object):
         out=DataCollection()
         out.dataDir = self.dataDir
         out.dataclass = self.dataclass #anyway just a dummy
+        sources_in_sync = len(self.sourceList) == len(self.samples)
         out.samples = self.samples[nin:]
         self.samples = self.samples[:nin]
         
-        if len(self.sourceList) == len(self.samples):
+        if sources_in_sync:
             out.sourceList = self.sourceList[nin:]
             self.sourceList = self.sourceList[:nin]
         else:
