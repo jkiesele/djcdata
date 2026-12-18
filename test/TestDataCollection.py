@@ -4,9 +4,11 @@ import shutil
 import unittest
 import os
 import sys
+import subprocess
 
 sys.path.append(os.path.dirname(__file__))
 from TestTrainDataGenerator import TempFileList, TempDirName
+from djctest_helpers import flat_td, write_collection
 
 
 class TrainData_weightertest(TrainData):
@@ -151,6 +153,46 @@ class TestDataCollection(unittest.TestCase):
     def test_nprocsArgument(self):
         self.assertEqual(DataCollection().nprocs, -1)
         self.assertEqual(DataCollection(nprocs=1).nprocs, 1)
+
+    def test_validate(self):
+        tds = [flat_td(range(0,3)), flat_td(range(10,13)), flat_td(range(20,23))]
+        dc, dcpath, outdir = write_collection(tds)
+        with open(dc.getSamplePath(dc.samples[1]), 'wb') as fd:
+            fd.write(b'\x00' * 64)
+        dc.validate()
+        self.assertEqual(dc.samples, ['file_0.djctd','file_2.djctd'])
+        self.assertEqual(dc.sourceList, ['source_0.root','source_2.root'])
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_validateSkipFirst(self):
+        tds = [flat_td(range(0,3)), flat_td(range(10,13)), flat_td(range(20,23))]
+        dc, dcpath, outdir = write_collection(tds)
+        with open(dc.getSamplePath(dc.samples[0]), 'wb') as fd:
+            fd.write(b'\x00' * 64)
+        dc.validate(skip_first=1)
+        self.assertEqual(dc.samples, ['file_0.djctd','file_1.djctd','file_2.djctd'])
+        self.assertEqual(dc.sourceList, ['source_0.root','source_1.root','source_2.root'])
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_removeEntryScript(self):
+        tds = [flat_td(range(0,3)), flat_td(range(10,13)), flat_td(range(20,23))]
+        dc, dcpath, outdir = write_collection(tds)
+        script = os.path.join(os.path.dirname(__file__), '..', 'src', 'djcdata', 'bin', 'validateDJCDataCollection.py')
+        r = subprocess.run([sys.executable, script, dcpath, '--remove', 'file_1.djctd'])
+        self.assertEqual(r.returncode, 0)
+        dc2 = DataCollection(dcpath)
+        self.assertEqual(dc2.samples, ['file_0.djctd','file_2.djctd'])
+        self.assertEqual(dc2.sourceList, ['source_0.root','source_2.root'])
+        self.assertTrue(os.path.isfile(dcpath + '.backup'))
+        shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_removeEntryWithoutSources(self):
+        tds = [flat_td(range(0,3)), flat_td(range(10,13)), flat_td(range(20,23))]
+        dc, dcpath, outdir = write_collection(tds, with_sources=False)
+        dc.removeEntry('file_1.djctd')
+        self.assertEqual(dc.samples, ['file_0.djctd','file_2.djctd'])
+        self.assertEqual(dc.sourceList, [])
+        shutil.rmtree(outdir, ignore_errors=True)
 
 if __name__ == '__main__':
     unittest.main()

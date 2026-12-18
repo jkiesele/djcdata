@@ -170,15 +170,20 @@ class DataCollection(object):
     def validate(self, remove=True, skip_first=0):
         '''
         checks if all samples in the collection can be read properly.
-        removes the invalid samples from the sample list.
-        Also removes the original link to the root file, so recover cannot be run
-        (this might be changed in future implementations)
+        removes the invalid samples from the sample list and, if the source list has the same
+        length as the sample list, the corresponding entries from the source list.
+        The first skip_first samples are not checked and are kept.
         '''
         validsourcelist = len(self.samples) == len(self.sourceList)
         newsamples=[]
         newsources=[]
         for i in range(len(self.samples)):
-            if i < skip_first: continue
+            if i < skip_first:
+                #not checked, but kept
+                newsamples.append(self.samples[i])
+                if validsourcelist:
+                    newsources.append(self.sourceList[i])
+                continue
             td = self.dataclass ()
             fullpath=self.getSamplePath(self.samples[i])
             print('reading '+fullpath, str(i), '/', str(len(self.samples)))
@@ -198,14 +203,16 @@ class DataCollection(object):
                 print('problem with file, removing ', fullpath)
                 
         self.samples = newsamples
-        self.newsources = newsources
+        if validsourcelist:
+            self.sourceList = newsources
                 
     def removeEntry(self,relative_path_to_entry):
         for i in range(len(self.samples)):
             if relative_path_to_entry==self.samples[i]:
                 print('removing '+self.samples[i])
+                if len(self.sourceList) == len(self.samples):
+                    del self.sourceList[i]
                 del self.samples[i]
-                del self.sourceList[i]
                 break
                  
         
