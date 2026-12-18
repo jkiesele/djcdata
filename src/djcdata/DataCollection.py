@@ -38,7 +38,7 @@ class DataCollection(object):
         self.optionsdict={}
         self.weighterobjects={}
         self.batch_mode = False
-        self.nprocs=-1
+        self.nprocs=nprocs
         self.no_copy_on_convert=True
         
         if infile:

@@ -148,5 +148,9 @@ class TestDataCollection(unittest.TestCase):
         self.assertEqual(dc2.sourceList, [])
         self.assertEqual(out2.sourceList, [])
 
+    def test_nprocsArgument(self):
+        self.assertEqual(DataCollection().nprocs, -1)
+        self.assertEqual(DataCollection(nprocs=1).nprocs, 1)
+
 if __name__ == '__main__':
     unittest.main()
