@@ -178,3 +178,15 @@ class TestSimpleArray(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             SimpleArray(np.zeros((2,2), dtype='float32')).writeToFile(missing)
         shutil.rmtree(d, ignore_errors=True)
+
+    def test_assignFromNumpyRejectsConversion(self):
+        rs = np.array([], dtype='int64')
+        a = SimpleArray(dtype='float32')
+        with self.assertRaises(TypeError):
+            a.assignFromNumpy(np.zeros((4,2), dtype='float64'), rs)
+        with self.assertRaises(TypeError):
+            a.assignFromNumpy(np.zeros((4,4), dtype='float32')[:, ::2], rs)
+        arr = np.arange(8, dtype='float32').reshape(4,2)
+        a.assignFromNumpy(arr, rs)
+        out = a.copyToNumpy()[0]
+        self.assertTrue(np.array_equal(out, arr))
