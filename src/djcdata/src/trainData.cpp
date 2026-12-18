@@ -542,21 +542,20 @@ py::list trainData::transferNamesToPyList(const typeContainer& tc)const{
     return out;
 }
 
-py::list trainData::transferShapesToPyList(const std::vector<std::vector<int> >& vs)const{
+py::list trainData::transferShapesToPyList(const std::vector<std::vector<int> >& vs, const typeContainer& tc)const{
     py::list out;
-    for(const auto& a: vs){
+    for(size_t k=0;k<vs.size();k++){
+        const auto& a = vs.at(k);
+        //ragged: marked by a negative shape entry, or (empty ragged array, entry is 0) by row splits
+        bool isragged = k<tc.size() && tc.at(k).isRagged();
+        for(const auto& s: a)
+            if(s<0)
+                isragged=true;
         py::list nlist;
-        bool wasragged=false;
-        for(size_t i=1;i<a.size();i++){
-            if(a.at(i)<0){
-                nlist = py::list();//ignore everything before
-                wasragged=true;
-            }
-            else
-                nlist.append(std::abs(a.at(i)));
-        }
+        for(size_t i = isragged ? 2 : 1; i<a.size(); i++)
+            nlist.append(std::abs(a.at(i)));
         out.append(nlist);
-        if(wasragged){
+        if(isragged){
             py::list rslist;
             rslist.append(1);
             out.append(rslist);
@@ -570,7 +569,7 @@ py::list trainData::transferDTypesToPyList(const typeContainer& tc)const{
     for(size_t k=0;k<tc.size();k++){
         const auto& a = tc.at(k).shape();
 
-        bool isragged=false;
+        bool isragged=tc.at(k).isRagged();
         for(size_t i=0;i<a.size();i++){
             if(a.at(i)<0){
                 isragged=true;
@@ -587,8 +586,9 @@ py::list trainData::transferDTypesToPyList(const typeContainer& tc)const{
 
 py::list trainData::getTruthRaggedFlags()const{
     py::list out;
-    for(const auto& a: truth_shapes_){
-        bool isragged = false;
+    for(size_t k=0;k<truth_shapes_.size();k++){
+        const auto& a = truth_shapes_.at(k);
+        bool isragged = k<truth_arrays_.size() && truth_arrays_.at(k).isRagged();
         for(const auto & s: a)
             if(s<0){
                 isragged=true;

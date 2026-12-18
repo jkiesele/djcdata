@@ -208,6 +208,33 @@ class TestTrainDataGenerator(unittest.TestCase):
         gen.clear()
         shutil.rmtree(outdir, ignore_errors=True)
 
+    def test_emptyFile_flat(self):
+        A = list(range(0,5))
+        B = list(range(10,17))
+        E = []
+        for order in [[A, E, B], [E, A, B], [A, B, E]]:
+            with self.subTest(order=order):
+                dc, dcpath, outdir = write_collection([flat_td(ids) for ids in order])
+                dc.setBatchSize(4)
+                gen = dc.invokeGenerator()
+                self.assertEqual(gen.getNTotal(), 12)
+                self.assertEqual(epoch_event_ids(gen, ragged=False), [[0,1,2,3],[4,10,11,12],[13,14,15,16]])
+                self.assertEqual(epoch_event_ids(gen, ragged=False), [[0,1,2,3],[4,10,11,12],[13,14,15,16]])
+                shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_emptyFile_ragged(self):
+        A = ([0,1,2], [2,3,1])
+        B = ([10,11,12,13], [1,2,2,3])
+        E = ([], [])
+        for order in [[A, E, B], [E, A, B], [A, B, E]]:
+            with self.subTest(order=order):
+                dc, dcpath, outdir = write_collection([ragged_td(ids, counts) for ids, counts in order])
+                dc.setBatchSize(5)
+                gen = dc.invokeGenerator()
+                self.assertEqual(gen.getNTotal(), 7)
+                self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+                self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+                shutil.rmtree(outdir, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -243,13 +243,13 @@ public:
 
 
      inline pybind11::list getNumpyFeatureShapes()const{
-         return transferShapesToPyList(feature_shapes_);
+         return transferShapesToPyList(feature_shapes_, feature_arrays_);
      }
      inline pybind11::list getNumpyTruthShapes()const{
-         return transferShapesToPyList(truth_shapes_);
+         return transferShapesToPyList(truth_shapes_, truth_arrays_);
      }
      inline pybind11::list getNumpyWeightShapes()const{
-         return transferShapesToPyList(weight_shapes_);
+         return transferShapesToPyList(weight_shapes_, weight_arrays_);
      }
 
      inline pybind11::list getNumpyFeatureDTypes()const{
@@ -331,7 +331,7 @@ private:
     void updateShapes();
 
     pybind11::list transferNamesToPyList(const typeContainer&)const;
-    pybind11::list transferShapesToPyList(const std::vector<std::vector<int> >&)const;
+    pybind11::list transferShapesToPyList(const std::vector<std::vector<int> >&, const typeContainer&)const;
     pybind11::list transferDTypesToPyList(const typeContainer&)const;
 
 

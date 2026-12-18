@@ -262,6 +262,15 @@ void trainDataGenerator::prepareSplitting(){
 }
 
 bool trainDataGenerator::tdHasRaggedDimension(const trainData& td)const{
+    for(int i=0;i<td.nFeatureArrays();i++)
+        if(td.featureArray(i).isRagged())
+            return true;
+    for(int i=0;i<td.nTruthArrays();i++)
+        if(td.truthArray(i).isRagged())
+            return true;
+    for(int i=0;i<td.nWeightArrays();i++)
+        if(td.weightArray(i).isRagged())
+            return true;
     for(const auto& sv: td.featureShapes())
         for(const auto& s:sv)
             if(s<0)

@@ -99,7 +99,16 @@ void quicklz<T>::readHeader(FILE *& ifile) {
         throw std::runtime_error("quicklz<T>::readHeader: incompatible version");
     io::readFromFile(&nchunks_,  ifile);
     chunksizes_ = std::vector<size_t>(nchunks_, 0);
-    io::readFromFile(&chunksizes_[0], ifile, nchunks_);
+    if(nchunks_)
+        io::readFromFile(chunksizes_.data(), ifile, nchunks_);
+    if(nchunks_ == 1 && chunksizes_.at(0) == 0){
+        //old encoding of an empty block: nchunks=1 but no chunk size was written.
+        //The 8 bytes just read are the total length (0). Nothing else belongs to this block.
+        nchunks_ = 0;
+        chunksizes_.clear();
+        totalbytes_ = 0;
+        return;
+    }
     io::readFromFile(&totalbytes_, ifile);
 }
 
@@ -194,12 +203,16 @@ void quicklz<T>::writeCompressed(const T * arr, size_t size, FILE *& ofile) {
         len2 += thissize;
         startbyte += uselength;
     }
+    if(chunksizes.empty())
+        nchunks = 0; //empty array: no chunks. A count of 1 without a chunk size cannot be read back
     float version = DJCDATAVERSION;
     io::writeToFile(&version,ofile);
     io::writeToFile(&nchunks,ofile);
-    io::writeToFile(&chunksizes[0],ofile,chunksizes.size());
+    if(chunksizes.size())
+        io::writeToFile(chunksizes.data(),ofile,chunksizes.size());
     io::writeToFile(&length, ofile);
-    io::writeToFile(dst, ofile, 0, len2);
+    if(len2)
+        io::writeToFile(dst, ofile, 0, len2);
 
     //end
     delete[] dst;
