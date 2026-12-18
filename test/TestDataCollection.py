@@ -5,6 +5,8 @@ import unittest
 import os
 import sys
 import subprocess
+import tempfile
+import pickle
 
 sys.path.append(os.path.dirname(__file__))
 from TestTrainDataGenerator import TempFileList, TempDirName
@@ -193,6 +195,36 @@ class TestDataCollection(unittest.TestCase):
         self.assertEqual(dc.samples, ['file_0.djctd','file_2.djctd'])
         self.assertEqual(dc.sourceList, [])
         shutil.rmtree(outdir, ignore_errors=True)
+
+    def test_inRangeOption(self):
+        work = tempfile.mkdtemp()
+        with open(os.path.join(work, 'datastructures.py'), 'w') as f:
+            f.write(
+'''import numpy as np
+from djcdata import TrainData, SimpleArray
+
+class TrainData_inrange(TrainData):
+    def __init__(self):
+        super(TrainData_inrange,self).__init__()
+
+    def convertFromSourceFile(self, filename, weighterobjects, istraining):
+        f = np.zeros((3,2), dtype='float32')
+        t = np.zeros((3,1), dtype='float32')
+        return [SimpleArray(f, name='f')], [SimpleArray(t, name='t')], []
+''')
+        for name in ['a.src', 'b.src', 'c.src', 'd.src']:
+            open(os.path.join(work, name), 'w').close()
+        with open(os.path.join(work, 'list.txt'), 'w') as f:
+            f.write('a.src\nb.src\nc.src\nd.src\n')
+        script = os.path.join(os.path.dirname(__file__), '..', 'src', 'djcdata', 'bin', 'convertDJCFromSource.py')
+        env = dict(os.environ)
+        env['PYTHONPATH'] = work
+        r = subprocess.run([sys.executable, script, '-i', 'list.txt', '-o', 'out', '-c', 'TrainData_inrange', '--inRange', '1', '3', '--noramcopy', '--nothreads'], cwd=work, env=env)
+        self.assertEqual(r.returncode, 0)
+        with open(os.path.join(work, 'out', 'dataCollection.djcdc'), 'rb') as fd:
+            samples = pickle.load(fd)
+        self.assertEqual(samples, ['b.djctd', 'c.djctd'])
+        shutil.rmtree(work, ignore_errors=True)
 
 if __name__ == '__main__':
     unittest.main()

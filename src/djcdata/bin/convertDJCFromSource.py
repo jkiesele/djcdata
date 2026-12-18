@@ -86,7 +86,7 @@ elif not recover:
     relpath = os.path.dirname(os.path.realpath(infile))
 
 if args.inRange is not None:
-    with tempfile.NamedTemporaryFile(delete=False, dir=os.getenv('TMPDIR', '/tmp')) as my_infile:
+    with tempfile.NamedTemporaryFile(mode='w', delete=False, dir=os.getenv('TMPDIR', '/tmp')) as my_infile:
         with open(infile) as source:
             do_write = False
             for iline, line in enumerate(source):
@@ -94,9 +94,10 @@ if args.inRange is not None:
                     do_write = True
                 elif iline == args.inRange[1]:
                     break
-                if do_write:
+                line = line.strip()
+                if do_write and len(line):
                     path = os.path.realpath(os.path.join(relpath, line))
-                    my_infile.write(path)
+                    my_infile.write(path + '\n')
 
     infile = my_infile.name
     # new infile will always have absolute path
