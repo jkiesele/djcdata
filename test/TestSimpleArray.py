@@ -190,3 +190,10 @@ class TestSimpleArray(unittest.TestCase):
         a.assignFromNumpy(arr, rs)
         out = a.copyToNumpy()[0]
         self.assertTrue(np.array_equal(out, arr))
+
+    def test_padRowsplits(self):
+        ok = SimpleArray(np.zeros((5,1), dtype='float32'), np.array([0,2,5], dtype='int64'))
+        self.assertTrue(np.array_equal(ok.copyToNumpy(True)[1], np.array([0,2,5,0,3])))
+        bad = SimpleArray(np.zeros((2,1), dtype='float32'), np.array([0,1,2], dtype='int64'))
+        with self.assertRaises(RuntimeError):
+            bad.copyToNumpy(True)

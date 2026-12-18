@@ -21,6 +21,8 @@
 #include <iostream>
 #include <cstdint>
 #include <sstream>
+#include <algorithm>
+#include <stdexcept>
 #include <cmath>
 
 #include "pybind11/pybind11.h"
@@ -1250,6 +1252,9 @@ std::vector<int64_t> simpleArray<T>::padRowsplits()const{ //rs 0, 1, 1 element
             nelements=3;
         out.resize(nelements,0);
         out.at(out.size()-1) = presize;
+        //the first presize entries must still be the row splits, otherwise there was no room for the count
+        if(out.size() < presize || !std::equal(rowsplits_.begin(), rowsplits_.end(), out.begin()))
+            throw std::runtime_error("simpleArray<T>::padRowsplits: the array has too few elements to pad its row splits. Use pad_rowsplits=False.");
     }
     return out;
 }
