@@ -18,6 +18,7 @@
 #include <random>
 #include <iterator>
 #include <thread>
+#include <exception>
 #include <iostream>
 
 namespace djc{
@@ -114,6 +115,11 @@ public:
 
 private:
     void readBuffer();
+    //thread entry point: runs readBuffer() and stores an exception it throws in readexception_
+    void readBufferThread() noexcept;
+    //joins and deletes the read thread if there is one. Always clears readexception_.
+    //If rethrow is true and the thread had stored an exception, that exception is thrown.
+    void joinReadThread(bool rethrow);
     void readInfo();
     std::vector<int64_t> subShuffleRowSplits(const std::vector<int64_t>& thisrs,
             const std::vector<size_t>& s_idx)const;
@@ -134,6 +140,7 @@ private:
 
     trainData buffer_store, buffer_read;
     std::thread * readthread_;
+    std::exception_ptr readexception_;
     std::string nextread_;
     size_t nextreadIdx_;
     size_t filecount_;

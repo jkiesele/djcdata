@@ -2,6 +2,10 @@ import numpy as np
 from djcdata import TrainData, DataCollection, SimpleArray
 import shutil
 import unittest
+import os
+import sys
+sys.path.append(os.path.dirname(__file__))
+from djctest_helpers import flat_td, ragged_td, write_collection, epoch_event_ids
 
 class RaggedTester(object):
     def __init__(self, max_per_rs=543):
@@ -191,6 +195,19 @@ class TestTrainDataGenerator(unittest.TestCase):
             
         shutil.rmtree(dcoutdir.path)
         self.assertTrue(passed)
+
+    def test_missingFileRaises(self):
+        dc, dcpath, outdir = write_collection([flat_td(range(0,5)), flat_td(range(10,15)), flat_td(range(20,25))])
+        dc.setBatchSize(4)
+        gen = dc.invokeGenerator()
+        gen.setFileTimeout(1)
+        os.remove(dc.getSamplePath(dc.samples[0]))
+        gen.prepareNextEpoch()
+        with self.assertRaises(RuntimeError):
+            gen.getBatch()
+        gen.clear()
+        shutil.rmtree(outdir, ignore_errors=True)
+
 
 
 if __name__ == "__main__":

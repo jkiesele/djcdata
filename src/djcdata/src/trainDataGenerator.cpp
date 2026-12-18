@@ -10,10 +10,7 @@ trainDataGenerator::trainDataGenerator() :debuglevel(0),
 }
 
 trainDataGenerator::~trainDataGenerator(){
-    if(readthread_){
-        readthread_->join();
-        delete readthread_;
-    }
+    joinReadThread(false);
 
 }
 
@@ -82,6 +79,27 @@ void trainDataGenerator::readBuffer(){ //inject by file shuffle here
     }
     buffer_read.clear();
     throw std::runtime_error("trainDataGenerator<T>::readBuffer: file "+nextread_+ " could not be read.");
+}
+
+void trainDataGenerator::readBufferThread() noexcept {
+    try{
+        readBuffer();
+    }
+    catch(...){
+        readexception_ = std::current_exception();
+    }
+}
+
+void trainDataGenerator::joinReadThread(bool rethrow){
+    if(readthread_){
+        readthread_->join();
+        delete readthread_;
+        readthread_=0;
+    }
+    std::exception_ptr e = readexception_;
+    readexception_ = nullptr;
+    if(rethrow && e)
+        std::rethrow_exception(e);
 }
 
 void trainDataGenerator::readInfo(){
@@ -269,11 +287,7 @@ bool trainDataGenerator::isEmpty()const{
 void trainDataGenerator::prepareNextEpoch(){
 
     //prepare for next epoch, pre-read first file
-    if(readthread_){
-        readthread_->join(); //this is slow! FIXME: better way to exit gracefully in a simple way
-        delete readthread_;
-
-    }
+    joinReadThread(false);
     buffer_store.clear();
     buffer_read.clear();
     filecount_=0;
@@ -284,16 +298,12 @@ void trainDataGenerator::prepareNextEpoch(){
     nextreadIdx_ = shuffle_indices_.at(filecount_);
     nextread_ = orig_infiles_.at(nextreadIdx_);
     filecount_++;
-    readthread_ = new std::thread(&trainDataGenerator::readBuffer,this);
+    readthread_ = new std::thread(&trainDataGenerator::readBufferThread,this);
 
 }
 
 void trainDataGenerator::end(){
-    if(readthread_){
-        readthread_->join(); //this is slow! FIXME: better way to exit gracefully in a simple way
-        delete readthread_;
-        readthread_=0;
-    }
+    joinReadThread(false);
 }
 
 void trainDataGenerator::clear(){
@@ -347,11 +357,7 @@ trainData  trainDataGenerator::prepareBatch(){
 
     while(bufferelements-lastbuffersplit_<expect_batchelements){
         //if thread, read join
-        if(readthread_){
-            readthread_->join();
-            delete readthread_;
-            readthread_=0;
-        }
+        joinReadThread(true);
         if(lastbuffersplit_)
             if(lastbuffersplit_ != buffer_store.nElements()){
                 buffer_store = buffer_store.getSlice(lastbuffersplit_,buffer_store.nElements());//cut the front part
@@ -388,7 +394,7 @@ trainData  trainDataGenerator::prepareBatch(){
                 std::cout << "start new read on file "<< nextread_ <<std::endl;
 
             filecount_++;
-            readthread_ = new std::thread(&trainDataGenerator::readBuffer,this);
+            readthread_ = new std::thread(&trainDataGenerator::readBufferThread,this);
         }
     }
 
