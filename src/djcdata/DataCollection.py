@@ -32,6 +32,8 @@ class DataCollection(object):
         self.clear()
         
         self.istestdata=False
+        # if True, the batch size limits the sum over the events of a batch of
+        # (number of ragged elements of the event)^2 instead of the number of ragged elements
         self.batch_uses_sum_of_squares=False
         self.gen = None
         self.__batchsize=1

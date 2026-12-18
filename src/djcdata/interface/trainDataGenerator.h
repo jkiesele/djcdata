@@ -65,6 +65,7 @@ public:
         batchsize_= nelements;
         prepareSplitting();
     }
+    //if true, the batch size limits the sum over the events of (elements per event)^2
     void setSquaredElementsLimit(bool use_sq_limit){
         sqelementslimit_=use_sq_limit;
         prepareSplitting();

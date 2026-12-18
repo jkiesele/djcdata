@@ -217,17 +217,20 @@ std::vector<int64_t> simpleArrayBase::splitRowSplits(std::vector<int64_t> & rows
     if(rowsplits.size()<1)
         return outIdxs;
 
+    //cost.at(i): accumulated cost of the events [0,i).
+    //cost of one event: its number of elements, or that number squared if sqelementslimit
+    std::vector<size_t> cost(rowsplits.size(), 0);
+    for(size_t i=1;i<rowsplits.size();i++){
+        size_t n = rowsplits.at(i) - rowsplits.at(i-1);
+        cost.at(i) = cost.at(i-1) + (sqelementslimit ? n*n : n);
+    }
+
     size_t i_old=0;
-    size_t s_old = 0;
     size_t i_s = 0;
     while (true) {
 
-        size_t s = rowsplits.at(i_s);
-        size_t delta = s - s_old;
+        size_t delta = cost.at(i_s) - cost.at(i_old);
         size_t i_splitat = rowsplits.size()+1;
-
-        if (sqelementslimit)
-            delta *= delta;
 
         if (delta > nelements_limit && i_s != i_old+1) {
             i_splitat = i_s - 1;
@@ -248,9 +251,9 @@ std::vector<int64_t> simpleArrayBase::splitRowSplits(std::vector<int64_t> & rows
                 throw std::runtime_error("simpleArrayBase::priv_getSplitIndices: attempting empty split");
             }
 
-
             size_t nelements = rowsplits.at(i_splitat) - rowsplits.at(i_old);
-            bool is_good = (!strict_limit || nelements <= nelements_limit) && nelements>0;//safety for zero element splits
+            size_t batchcost = cost.at(i_splitat) - cost.at(i_old);
+            bool is_good = (!strict_limit || batchcost <= nelements_limit) && nelements>0;//safety for zero element splits
             size_ok.push_back(is_good);
             nelemtns_per_split.push_back(nelements);
 
@@ -259,20 +262,7 @@ std::vector<int64_t> simpleArrayBase::splitRowSplits(std::vector<int64_t> & rows
             else
                 outIdxs.push_back(i_splitat - i_old);
 
-
-            //std::cout << "i_old " << i_old << "\n";
-            //std::cout << "i_s " << i_s << "\n";
-            //std::cout << "s_old " << s_old << "\n";
-            //std::cout << "s " << s << "\n";
-            //std::cout << "i_splitat " << i_splitat << "\n";
-            //std::cout << "is_good " << is_good << "\n";
-            //std::cout << "i_splitat - i_old " << i_splitat - i_old << "\n";
-            //std::cout << std::endl;
-
             i_old = i_splitat;
-            s_old = rowsplits.at(i_old);
-            //i_s = i_splitat;
-
         }
         i_s++;
         if(i_s >= rowsplits.size())

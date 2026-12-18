@@ -236,6 +236,32 @@ class TestTrainDataGenerator(unittest.TestCase):
                 self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
                 shutil.rmtree(outdir, ignore_errors=True)
 
+    def test_sumOfSquaresBatching(self):
+        with self.subTest(case='squared_skip'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = True
+            dc.setBatchSize(30)
+            gen = dc.invokeGenerator()
+            self.assertEqual(gen.getNBatches(), 4)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3],[4],[6,7,8]])
+            shutil.rmtree(outdir, ignore_errors=True)
+        with self.subTest(case='squared_keep'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = True
+            dc.setBatchSize(30)
+            gen = dc.invokeGenerator()
+            gen.setSkipTooLargeBatches(False)
+            self.assertEqual(gen.getNBatches(), 6)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3],[4],[5],[6,7,8],[9]])
+            shutil.rmtree(outdir, ignore_errors=True)
+        with self.subTest(case='plain'):
+            dc, dcpath, outdir = write_collection([ragged_td(list(range(10)), [3,4,5,2,2,6,1,1,1,7])])
+            dc.batch_uses_sum_of_squares = False
+            dc.setBatchSize(9)
+            gen = dc.invokeGenerator()
+            self.assertEqual(gen.getNBatches(), 4)
+            self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,3,4],[5,6,7,8],[9]])
+            shutil.rmtree(outdir, ignore_errors=True)
 
 if __name__ == "__main__":
     unittest.main()
