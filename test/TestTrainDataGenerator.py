@@ -294,5 +294,19 @@ class TestTrainDataGenerator(unittest.TestCase):
         self.assertEqual(sum(td.nElements() for td in tds), 12)
         shutil.rmtree(outdir, ignore_errors=True)
 
+    def test_appendedBlocks(self):
+        outdir = tempfile.mkdtemp()
+        path = os.path.join(outdir, 'file_0.djctd')
+        ragged_td([0,1,2], [2,3,1]).writeToFile(path)
+        ragged_td([10,11,12,13], [1,2,2,3]).addToFile(path)
+        dc = DataCollection()
+        dc.samples = ['file_0.djctd']
+        dc.dataDir = outdir + '/'
+        dc.setBatchSize(5)
+        gen = dc.invokeGenerator()
+        self.assertEqual(gen.getNTotal(), 7)
+        self.assertEqual(epoch_event_ids(gen, ragged=True), [[0,1],[2,10,11],[12,13]])
+        shutil.rmtree(outdir, ignore_errors=True)
+
 if __name__ == "__main__":
     unittest.main()

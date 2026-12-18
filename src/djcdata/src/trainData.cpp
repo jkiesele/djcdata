@@ -423,6 +423,22 @@ void trainData::priv_readSelfFromFileP(FILE *& ifile, const std::string& filenam
     weight_arrays_.readFromFile(ifile);
 }
 
+namespace {
+//adds the first-axis size of every array in 'add' to 'acc'. For ragged arrays also adds the
+//total number of elements, which is stored as a negative number at index 1
+void addBlockShapes(std::vector<std::vector<int> >& acc, const std::vector<std::vector<int> >& add){
+    if(acc.size() != add.size())
+        throw std::runtime_error("trainData: appended blocks in the file have different numbers of arrays");
+    for(size_t i=0;i<acc.size();i++){
+        if(acc.at(i).size() != add.at(i).size() || acc.at(i).size()<1)
+            throw std::runtime_error("trainData: appended blocks in the file have different array dimensions");
+        acc.at(i).at(0) += add.at(i).at(0);
+        if(acc.at(i).size()>1 && (acc.at(i).at(1)<0 || add.at(i).at(1)<0))
+            acc.at(i).at(1) += add.at(i).at(1);
+    }
+}
+}
+
 void trainData::readMetaDataFromFile(const std::string& filename){
 
     FILE *ifile = fopen(filename.data(), "rb");
@@ -438,6 +454,24 @@ void trainData::readMetaDataFromFile(const std::string& filename){
     truth_arrays_.readMetaDataFromFile(ifile);
     weight_arrays_.readMetaDataFromFile(ifile);
 
+    //further blocks appended with addToFile: add up their sizes
+    int ch = getc(ifile);
+    while(! feof(ifile)){
+        fseek(ifile,-1,SEEK_CUR);
+        checkFile(ifile,filename);
+        std::vector<std::vector<int> > fs, ts, ws;
+        readNested(fs, ifile);
+        readNested(ts, ifile);
+        readNested(ws, ifile);
+        typeContainer skipped;
+        skipped.readMetaDataFromFile(ifile);//features
+        skipped.readMetaDataFromFile(ifile);//truth
+        skipped.readMetaDataFromFile(ifile);//weights
+        addBlockShapes(feature_shapes_, fs);
+        addBlockShapes(truth_shapes_, ts);
+        addBlockShapes(weight_shapes_, ws);
+        ch = getc(ifile);
+    }
     fclose(ifile);
 
 }
@@ -471,7 +505,6 @@ std::vector<std::vector<int64_t>> trainData::getAllRowsplits()const{
 }
 
 std::vector<std::vector<int64_t>> trainData::readShapesAndRowSplitsFromFile(const std::string& filename){
-    std::vector<std::vector<int64_t>> all_rowsplits;
 
     FILE *ifile = fopen(filename.data(), "rb");
     checkFile(ifile,filename);
@@ -480,11 +513,47 @@ std::vector<std::vector<int64_t>> trainData::readShapesAndRowSplitsFromFile(cons
     readNested(truth_shapes_, ifile);
     readNested(weight_shapes_, ifile);
 
-    readRowSplitArray(ifile, all_rowsplits); // features
-    readRowSplitArray(ifile, all_rowsplits); // truth
-    readRowSplitArray(ifile, all_rowsplits); // weights
+    //one entry per array in file order (features, truth, weights)
+    std::vector<std::vector<int64_t>> per_array;
+    readRowSplitArray(ifile, per_array); // features
+    readRowSplitArray(ifile, per_array); // truth
+    readRowSplitArray(ifile, per_array); // weights
 
+    //further blocks appended with addToFile: merge their row splits array by array
+    int ch = getc(ifile);
+    while(! feof(ifile)){
+        fseek(ifile,-1,SEEK_CUR);
+        checkFile(ifile,filename);
+        std::vector<std::vector<int> > fs, ts, ws;
+        readNested(fs, ifile);
+        readNested(ts, ifile);
+        readNested(ws, ifile);
+        addBlockShapes(feature_shapes_, fs);
+        addBlockShapes(truth_shapes_, ts);
+        addBlockShapes(weight_shapes_, ws);
+        std::vector<std::vector<int64_t>> block;
+        readRowSplitArray(ifile, block); // features
+        readRowSplitArray(ifile, block); // truth
+        readRowSplitArray(ifile, block); // weights
+        if(block.size() != per_array.size())
+            throw std::runtime_error("trainData::readShapesAndRowSplitsFromFile: appended blocks have different numbers of arrays");
+        for(size_t i=0;i<per_array.size();i++)
+            per_array.at(i) = simpleArrayBase::mergeRowSplits(per_array.at(i), block.at(i));
+        ch = getc(ifile);
+    }
     fclose(ifile);
+
+    //keep each distinct, non-empty row split vector once
+    std::vector<std::vector<int64_t>> all_rowsplits;
+    for(const auto& rs: per_array){
+        if(!rs.size())
+            continue;
+        bool found = false;
+        for(const auto& existing: all_rowsplits)
+            if(existing == rs){ found=true; break; }
+        if(!found)
+            all_rowsplits.push_back(rs);
+    }
     return all_rowsplits;
 }
 
@@ -505,19 +574,11 @@ void trainData::checkFile(FILE *& ifile, const std::string& filename)const{
 
 }
 
-void trainData::readRowSplitArray(FILE *& ifile, std::vector<std::vector<int64_t>> &all_rowsplits)const{
+void trainData::readRowSplitArray(FILE *& ifile, std::vector<std::vector<int64_t>> &per_array)const{
     size_t size = 0;
     io::readFromFile(&size, ifile);
-    for(size_t i=0;i<size;i++){
-        auto frs = simpleArrayBase::readRowSplitsFromFileP(ifile, true);
-        if(frs.size()){
-            bool found = false;
-            for(const auto& existing: all_rowsplits)
-                if(existing == frs){ found=true; break; }
-            if(!found)
-                all_rowsplits.push_back(frs);
-        }
-    }
+    for(size_t i=0;i<size;i++)
+        per_array.push_back(simpleArrayBase::readRowSplitsFromFileP(ifile, true));
 }
 
 std::vector<std::vector<int> > trainData::getShapes(const typeContainer& a)const{

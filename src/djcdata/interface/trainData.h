@@ -323,7 +323,7 @@ private:
     void checkFile(FILE *& f, const std::string& filename="")const;
 
 
-    // Reads one typeContainer's worth of arrays from the file, collecting all distinct rowsplits found.
+    // Reads one typeContainer's worth of arrays from the file and appends the row splits of every array (empty vector for a non-ragged array).
     void readRowSplitArray(FILE *&, std::vector<std::vector<int64_t>> &all_rs)const;
 
     std::vector<std::vector<int> > getShapes(const typeContainer& a)const;

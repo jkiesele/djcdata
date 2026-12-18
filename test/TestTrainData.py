@@ -241,3 +241,16 @@ class TestTrainData(unittest.TestCase):
         self.assertEqual(b.nElements(), 3)
         self.assertEqual(b.getNumpyFeatureShapes(), [[2]])
         shutil.rmtree(d, ignore_errors=True)
+
+    def test_appendedBlocksMetaData(self):
+        outdir = tempfile.mkdtemp()
+        path = os.path.join(outdir, 'file_0.djctd')
+        ragged_td([0,1,2], [2,3,1]).writeToFile(path)
+        ragged_td([10,11,12,13], [1,2,2,3]).addToFile(path)
+        m = TrainData()
+        m.readMetaDataFromFile(path)
+        self.assertEqual(m.nElements(), 7)
+        full = TrainData()
+        full.readFromFile(path)
+        self.assertEqual(full.nElements(), 7)
+        shutil.rmtree(outdir, ignore_errors=True)
